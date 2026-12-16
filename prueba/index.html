@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#C2410C">
+<title>Prueba: audios a texto</title>
+<link rel="icon" href="../icon-192.png">
+<style>
+:root{--bg:#ECEFF0;--surface:#FFF;--ink:#1C2226;--muted:#5A656C;--line:#D3D9DC;--chip:#E1E6E8;--accent:#C2410C;--accent-ink:#FFF;--ok:#2E7A4C;--ok-bg:#DDEFE3;--danger:#B42318;--rec:#D92D20;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#13171A;--surface:#1D2327;--ink:#E6EAEC;--muted:#97A2A9;--line:#313A40;--chip:#283036;--accent:#F0793A;--accent-ink:#1B0D05;--ok:#62C08A;--ok-bg:#1D3326;--danger:#F07065;--rec:#FF5A4E;color-scheme:dark}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+.app{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 40px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+header h1{font:700 1.3rem/1.1 "Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;margin:0;flex:1}
+header a{color:var(--accent);font-weight:600;text-decoration:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
+.card h2{font-size:1rem;margin:0 0 8px}
+.sub{color:var(--muted);font-size:.9rem}
+.small{color:var(--muted);font-size:.8rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;border:1px solid var(--line);background:var(--surface);padding:9px 14px;font-weight:600;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.rec{background:var(--rec);border-color:var(--rec);color:#fff}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;background:var(--chip);border-radius:99px;padding:1px 9px;font-size:.8rem}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}
+label.opt{display:flex;gap:8px;align-items:flex-start;padding:6px 0}
+.bar{height:8px;background:var(--chip);border-radius:99px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.aud{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.reu{margin-top:10px;font-weight:700}
+.txt{white-space:pre-wrap;font-size:.95rem;max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg)}
+.t{color:var(--muted);font-family:ui-monospace,"Roboto Mono",Menlo,monospace;font-size:.8rem}
+.err{color:var(--danger)}
+ol{padding-left:20px;margin:6px 0}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>Prueba: audios a texto</h1><a href="../">Volver a la app</a></header>
+
+  <div class="card">
+    <h2>1. Modelo de voz</h2>
+    <p class="sub" style="margin:0 0 8px">Se descarga una sola vez. Después pasa audios a texto en este celular, sin señal y sin pagar nada. Esta prueba no cambia nada en tu app.</p>
+    <label class="opt"><input type="radio" name="m" value="base" checked><span><b>Normal</b> <span class="small">· unos 80 MB · más rápido</span></span></label>
+    <label class="opt"><input type="radio" name="m" value="small"><span><b>Mejor</b> <span class="small">· unos 250 MB · entiende mejor, más lento</span></span></label>
+    <label class="opt" id="gpu-opt" hidden><input type="checkbox" id="gpu"><span>Usar la tarjeta gráfica del celular <span class="small">(experimental, descarga otra versión del modelo)</span></span></label>
+    <div class="row" style="margin-top:6px"><button class="btn primary" id="cargar">Descargar y preparar</button><span id="estado" class="sub"></span></div>
+    <div class="bar" id="mbar" hidden><i></i></div>
+    <div class="small" id="diag"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Audios guardados en tu app</h2>
+    <div id="lista" class="sub">Buscando…</div>
+  </div>
+
+  <div class="card">
+    <h2>3. Otro audio</h2>
+    <div class="row">
+      <button class="btn" id="elegir">Elegir archivo</button>
+      <button class="btn" id="grabar">Grabar aquí</button>
+      <span id="rect" class="t"></span>
+    </div>
+    <p class="small" style="margin:8px 0 0">Sirve una nota de voz de WhatsApp, una grabación o un video.</p>
+    <input type="file" id="archivo" accept="audio/*,video/*" hidden>
+  </div>
+
+  <div class="card" id="res" hidden>
+    <h2 id="res-t">Transcripción</h2>
+    <div class="row"><span id="res-e" class="sub"></span><button class="btn" id="parar">Detener</button></div>
+    <div class="bar" id="rbar"><i></i></div>
+    <div class="txt" id="res-x"></div>
+    <div class="row" style="margin-top:10px" id="res-b" hidden>
+      <button class="btn" id="copiar">Copiar</button>
+      <button class="btn" id="bajar">Descargar .txt</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Cómo probar</h2>
+    <ol class="sub">
+      <li>Con Wi-Fi, toca <b>Descargar y preparar</b> y espera a que diga «Listo».</li>
+      <li>Pasa a texto una nota de voz corta y después una grabación de unos 10 minutos.</li>
+      <li>Deja la pantalla prendida mientras trabaja.</li>
+      <li>Pon el celular en modo avión y repite con otro audio, para ver que funciona sin señal.</li>
+      <li>Cuéntame cuánto tardó (sale al final) y qué tan bien quedó el texto.</li>
+    </ol>
+  </div>
+</div>
+
+<script type="module">
+const $ = s => document.querySelector(s);
+const MODELOS = {base: 'onnx-community/whisper-base', small: 'onnx-community/whisper-small'};
+const SR = 16000;
+
+/* ---------- service worker propio: deja la página sin señal y activa varios núcleos ---------- */
+if ('serviceWorker' in navigator){
+  const reg = await navigator.serviceWorker.register('./sw.js', {scope: './'}).catch(() => null);
+  if (reg && !self.crossOriginIsolated && !sessionStorage.getItem('prueba-recarga')){
+    await navigator.serviceWorker.ready;
+    sessionStorage.setItem('prueba-recarga', '1');
+    location.reload();
+  }
+}
+
+const fDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h} h ${m} min` : m ? `${m} min ${x} s` : `${x} s`; };
+const fT = s => { s = Math.floor(s); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+const fMB = b => `${(b / 1048576).toFixed(b > 10485760 ? 0 : 1)} MB`;
+function el(tag, attrs = {}, ...kids){ const e = document.createElement(tag); Object.assign(e, attrs); e.append(...kids); return e; }
+
+/* ---------- diagnóstico ---------- */
+const gpuOk = !!navigator.gpu;
+$('#gpu-opt').hidden = !gpuOk;
+$('#diag').textContent = `Núcleos del celular: ${navigator.hardwareConcurrency || '?'} · Modo de varios núcleos: ${self.crossOriginIsolated ? 'activo' : 'no activo'}${gpuOk ? ' · Tarjeta gráfica disponible' : ''}`;
+
+/* ---------- modelo ---------- */
+let worker, listo = '', cargando = null, trabajo = null;
+const elegido = () => { const m = document.querySelector('input[name=m]:checked').value, g = gpuOk && $('#gpu').checked; return {m, g, key: m + (g ? '-gpu' : '')}; };
+
+async function enCache(m){
+  try { const c = await caches.open('transformers-cache'); const ks = await c.keys(); return ks.some(r => r.url.includes(MODELOS[m]) && r.url.includes('encoder')); } catch { return false; }
+}
+async function mostrarEstado(){
+  const {m, key} = elegido();
+  if (listo === key){ $('#estado').innerHTML = '<span class="chip ok">Listo · funciona sin señal</span>'; $('#cargar').hidden = true; return; }
+  $('#cargar').hidden = false;
+  const ya = await enCache(m);
+  $('#cargar').textContent = ya ? 'Preparar' : 'Descargar y preparar';
+  $('#estado').textContent = ya ? 'Ya está descargado en el celular.' : 'Todavía no está descargado.';
+}
+document.querySelectorAll('input[name=m], #gpu').forEach(i => i.onchange = mostrarEstado);
+
+function nuevoWorker(){
+  worker?.terminate();
+  worker = new Worker('./worker.js', {type: 'module'});
+  listo = ''; cargando = null;
+  worker.onmessage = ({data: d}) => {
+    if (d.type === 'progress') progreso(d);
+    else if (d.type === 'ready'){ listo = d.key; $('#mbar').hidden = true; cargando?.ok(); cargando = null; mostrarEstado(); }
+    else if (d.type === 'error'){ const e = new Error(d.msg); if (cargando){ cargando.bad(e); cargando = null; } else if (trabajo){ trabajo.bad(e); } }
+    else if (d.type === 'part' || d.type === 'done') trabajo?.msg(d);
+  };
+  worker.onerror = e => { const err = new Error(e.message || 'Falló el motor de voz'); cargando?.bad(err); trabajo?.bad(err); };
+}
+nuevoWorker();
+
+const archivos = new Map();
+function progreso(d){
+  if (d.status !== 'progress' || !d.total) return;
+  archivos.set(d.file, {l: d.loaded, t: d.total});
+  let l = 0, t = 0; archivos.forEach(v => { l += v.l; t += v.t; });
+  $('#mbar').hidden = false; $('#mbar i').style.width = `${Math.round(l / t * 100)}%`;
+  $('#estado').textContent = `Descargando ${fMB(l)} de ${fMB(t)}…`;
+}
+
+function preparar(){
+  const {m, g, key} = elegido();
+  if (listo === key) return Promise.resolve();
+  if (cargando) return cargando.p;
+  archivos.clear();
+  $('#estado').textContent = 'Preparando…'; $('#cargar').disabled = true;
+  navigator.storage?.persist?.().catch(() => {});
+  let ok, bad; const p = new Promise((a, b) => { ok = a; bad = b; });
+  cargando = {p, ok, bad};
+  worker.postMessage({type: 'load', key, model: MODELOS[m], device: g ? 'webgpu' : 'wasm', dtype: g ? {encoder_model: 'fp32', decoder_model_merged: 'q4'} : 'q8'});
+  return p.finally(() => { $('#cargar').disabled = false; });
+}
+$('#cargar').onclick = () => preparar().catch(e => { $('#estado').innerHTML = ''; $('#estado').append(el('span', {className: 'err', textContent: `No se pudo preparar: ${e.message}${navigator.onLine ? '' : ' (sin señal y sin modelo descargado)'}`})); });
+mostrarEstado();
+
+/* ---------- audios de la app (solo lectura) ---------- */
+async function abrirApp(){
+  try { if (indexedDB.databases){ const l = await indexedDB.databases(); if (!l.some(d => d.name === 'captura-actas')) return null; } } catch {}
+  return new Promise(ok => {
+    const r = indexedDB.open('captura-actas');
+    r.onupgradeneeded = () => r.transaction.abort(); // nunca crear la base de la app
+    r.onsuccess = () => { const d = r.result; d.onversionchange = () => d.close(); if (!d.objectStoreNames.contains('items')){ d.close(); ok(null); } else ok(d); };
+    r.onerror = () => ok(null); r.onblocked = () => ok(null);
+  });
+}
+const todo = (d, s) => new Promise((ok, bad) => { const q = d.transaction(s, 'readonly').objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => bad(q.error); });
+
+async function listar(){
+  const box = $('#lista');
+  const d = await abrirApp();
+  if (!d){ box.textContent = 'No encontré audios de la app en este navegador. Abre esta página en el mismo Chrome donde usas la app, o prueba con «Otro audio».'; return; }
+  let reus, items;
+  try { [reus, items] = await Promise.all([todo(d, 'reuniones'), todo(d, 'items')]); } finally { d.close(); }
+  const auds = items.filter(i => i.tipo === 'audio' && i.blob && !i.grabando);
+  if (!auds.length){ box.textContent = 'Tu app no tiene grabaciones ni notas de voz guardadas todavía.'; return; }
+  box.textContent = '';
+  const porReu = new Map(); auds.forEach(a => { if (!porReu.has(a.rid)) porReu.set(a.rid, []); porReu.get(a.rid).push(a); });
+  reus.filter(r => porReu.has(r.id)).sort((a, b) => (b.fecha || 0) - (a.fecha || 0)).slice(0, 15).forEach(r => {
+    box.append(el('div', {className: 'reu', textContent: r.titulo || 'Reunión'}),
+      el('div', {className: 'small', textContent: new Date(r.fecha || r.creada || Date.now()).toLocaleDateString('es-CO', {day: 'numeric', month: 'short', year: 'numeric'})}));
+    porReu.get(r.id).sort((a, b) => a.creado - b.creado).forEach(a => {
+      const hora = new Date(a.creado).toLocaleTimeString('es-CO', {hour: 'numeric', minute: '2-digit'});
+      const nombre = `${a.notaVoz ? 'Nota de voz' : 'Grabación'} de las ${hora}`;
+      const info = [a.dur ? fDur(a.dur) : '', fMB(a.blob.size), a.texto ? 'ya tiene texto' : ''].filter(Boolean).join(' · ');
+      const b = el('button', {className: 'btn', textContent: 'Pasar a texto'});
+      b.onclick = () => transcribir(a.blob, `${nombre} · ${r.titulo || 'Reunión'}`);
+      box.append(el('div', {className: 'aud'}, el('div', {}, el('div', {textContent: nombre}), el('div', {className: 'small', textContent: info})), b));
+    });
+  });
+}
+listar().catch(e => $('#lista').textContent = `No pude leer los audios de la app: ${e.message}`);
+
+/* ---------- otro audio ---------- */
+$('#elegir').onclick = () => $('#archivo').click();
+$('#archivo').onchange = e => { const f = e.target.files[0]; if (f) transcribir(f, f.name); e.target.value = ''; };
+
+let rec = null;
+$('#grabar').onclick = async () => {
+  if (rec){ rec.mr.stop(); return; }
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({audio: true});
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+    const mr = new MediaRecorder(st, type ? {mimeType: type} : {}), partes = [], t0 = Date.now();
+    rec = {mr, timer: setInterval(() => $('#rect').textContent = fT((Date.now() - t0) / 1000), 500)};
+    mr.ondataavailable = e => e.data.size && partes.push(e.data);
+    mr.onstop = () => { st.getTracks().forEach(t => t.stop()); clearInterval(rec.timer); rec = null; $('#grabar').textContent = 'Grabar aquí'; $('#grabar').classList.remove('rec'); $('#rect').textContent = '';
+      transcribir(new Blob(partes, {type: mr.mimeType || type || 'audio/webm'}), 'Grabación de prueba'); };
+    mr.start(1000); $('#grabar').textContent = 'Detener y pasar a texto'; $('#grabar').classList.add('rec');
+  } catch (e){ alert('No pude usar el micrófono: ' + e.message); }
+};
+
+/* ---------- decodificar a 16 kHz mono ---------- */
+async function decodificar(blob){
+  const ab = await blob.arrayBuffer();
+  let buf;
+  try { const ctx = new AudioContext({sampleRate: SR}); try { buf = await ctx.decodeAudioData(ab.slice(0)); } finally { ctx.close(); } }
+  catch {
+    const ctx = new AudioContext(); let b0; try { b0 = await ctx.decodeAudioData(ab); } finally { ctx.close(); }
+    const off = new OfflineAudioContext(1, Math.ceil(b0.duration * SR), SR);
+    const src = off.createBufferSource(); src.buffer = b0; src.connect(off.destination); src.start(); buf = await off.startRendering();
+  }
+  if (buf.numberOfChannels === 1) return buf.getChannelData(0);
+  const a = buf.getChannelData(0), b = buf.getChannelData(1), m = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) m[i] = (a[i] + b[i]) / 2;
+  return m;
+}
+
+/* ---------- transcribir ---------- */
+let texto = '', titulo = '', ocupado = false, parada, pararYa;
+const nuevaParada = () => { parada = new Promise((_, bad) => pararYa = () => bad(new Error('detenido'))); parada.catch(() => {}); };
+nuevaParada();
+async function transcribir(blob, nombre){
+  if (ocupado){ alert('Espera a que termine el audio que está pasando a texto, o tócale Detener.'); return; }
+  ocupado = true; titulo = nombre; texto = '';
+  $('#res').hidden = false; $('#res-t').textContent = nombre; $('#res-x').textContent = ''; $('#res-b').hidden = true; $('#parar').hidden = false;
+  $('#rbar i').style.width = '0'; $('#res').scrollIntoView({behavior: 'smooth'});
+  const est = t => $('#res-e').textContent = t;
+  let lock = null;
+  try {
+    est('Preparando el modelo…'); await Promise.race([preparar(), parada]);
+    est('Leyendo el audio…'); const audio = await Promise.race([decodificar(blob), parada]);
+    const dur = audio.length / SR;
+    lock = await navigator.wakeLock?.request('screen').catch(() => null);
+    const t0 = Date.now(), tick = setInterval(() => est(`Trabajando… ${fDur((Date.now() - t0) / 1000)} para ${fDur(dur)} de audio`), 1000);
+    try {
+      await new Promise((ok, bad) => {
+        trabajo = {bad, msg: d => {
+          if (d.type === 'part'){
+            $('#rbar i').style.width = `${Math.round(d.i / d.n * 100)}%`;
+            d.lineas.forEach(l => { texto += `[${fT(l.t)}] ${l.texto}\n`; $('#res-x').append(el('span', {className: 't', textContent: `[${fT(l.t)}] `}), `${l.texto}\n`); });
+            $('#res-x').scrollTop = $('#res-x').scrollHeight;
+          } else if (d.type === 'done') ok();
+        }};
+        worker.postMessage({type: 'run', audio}, [audio.buffer]);
+      });
+    } finally { clearInterval(tick); }
+    const s = (Date.now() - t0) / 1000, x = dur / s;
+    est(`Listo: ${fDur(dur)} de audio en ${fDur(s)} (${x >= 1 ? `${x.toFixed(1).replace('.', ',')} veces más rápido que el audio` : `${(1 / x).toFixed(1).replace('.', ',')} veces lo que dura el audio`}).`);
+    if (!texto) $('#res-x').textContent = 'No se entendió voz en este audio.';
+    $('#res-b').hidden = false;
+  } catch (e){
+    est(''); $('#res-e').append(el('span', {className: 'err', textContent: e.message === 'detenido' ? 'Detenido.' : `No se pudo: ${e.message}`}));
+    if (texto) $('#res-b').hidden = false;
+  } finally { trabajo = null; ocupado = false; $('#parar').hidden = true; lock?.release?.().catch(() => {}); nuevaParada(); }
+}
+$('#parar').onclick = () => { const t = trabajo, c = cargando; pararYa(); nuevoWorker(); c?.bad(new Error('detenido')); t?.bad(new Error('detenido')); mostrarEstado(); };
+$('#copiar').onclick = async () => { try { await navigator.clipboard.writeText(texto); $('#copiar').textContent = 'Copiado'; setTimeout(() => $('#copiar').textContent = 'Copiar', 2000); } catch { alert('No se pudo copiar.'); } };
+$('#bajar').onclick = () => { const a = el('a', {href: URL.createObjectURL(new Blob([`${titulo}\n\n${texto}`], {type: 'text/plain'})), download: `${titulo.replace(/[^\wáéíóúñ .-]+/gi, '').slice(0, 60) || 'transcripcion'}.txt`}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+</script>
+</body>
+</html>
