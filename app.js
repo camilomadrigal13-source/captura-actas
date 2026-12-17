@@ -350,8 +350,14 @@ $('#c-nota').onclick = () => openNota(null);
 /* ---------- compromisos: detección automática (funciona sin internet) ---------- */
 const nombresCortos = () => asistList(S.cur || {}).map(a => a.split(/\s+[–-]\s+/)[0].trim()).filter(Boolean);
 const VERBOS = '(?:se\\s+encarga(?:rá)?\\s+de|se\\s+compromete\\s+a|queda(?:rá)?\\s+encargad[oa]\\s+de|va\\s+a|debe|tiene\\s+que|enviará|entregará|revisará|hará|realizará|gestionará|coordinará|presentará|programará|verificará)';
-const FECHA = /\b(?:para\s+(?:el\s+)?|antes\s+del?\s+|el\s+|a\s+más\s+tardar\s+el\s+)((?:próximo\s+)?(?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)(?:\s+\d{1,2})?|mañana|pasado\s+mañana|la\s+(?:próxima|otra)\s+semana|fin\s+de\s+mes|\d{1,2}\s+de\s+[a-záéíóú]+|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/i;
-function limpiaAct(t){ t = t.replace(FECHA, '').replace(/\s+/g, ' ').replace(/[\s.,;:]+$/, '').trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
+const NUM_DIA = '(?:treinta\\s+y\\s+uno|treinta|veintinueve|veintiocho|veintisiete|veintiséis|veinticinco|veinticuatro|veintitrés|veintidós|veintiuno|veinte|diecinueve|dieciocho|diecisiete|dieciséis|quince|catorce|trece|doce|once|diez|nueve|ocho|siete|seis|cinco|cuatro|tres|dos|uno|primero)';
+const FECHA = new RegExp(`\\b(?:para\\s+(?:el\\s+)?|antes\\s+del?\\s+|el\\s+|a\\s+más\\s+tardar\\s+el\\s+)((?:próximo\\s+)?(?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)(?:\\s+(?:\\d{1,2}|${NUM_DIA}))?|mañana|pasado\\s+mañana|la\\s+(?:próxima|otra)\\s+semana|fin\\s+de\\s+mes|(?:\\d{1,2}|${NUM_DIA})\\s+de\\s+[a-záéíóú]+|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?|(?:[12]?\\d|3[01]|${NUM_DIA})(?=\\s*[.,;]|\\s*$))`, 'i');
+/* verbos en presente («Jorge corrige…», «Marta coordina…»): cuentan solo si la frase trae fecha o la reunión habla de compromisos */
+const PRESENTE = {corrige:'corregir', hace:'hacer', envía:'enviar', manda:'mandar', revisa:'revisar', coordina:'coordinar', entrega:'entregar', programa:'programar', verifica:'verificar', presenta:'presentar', realiza:'realizar', gestiona:'gestionar', instala:'instalar', firma:'firmar', repara:'reparar', retira:'retirar', cambia:'cambiar', limpia:'limpiar', prepara:'preparar', elabora:'elaborar', solicita:'solicitar', confirma:'confirmar', ajusta:'ajustar', termina:'terminar', ejecuta:'ejecutar', actualiza:'actualizar', cotiza:'cotizar', llama:'llamar', visita:'visitar', mide:'medir', sella:'sellar', pinta:'pintar', compra:'comprar', paga:'pagar', aprueba:'aprobar', define:'definir', resuelve:'resolver'};
+const VERBOS_PRES = `(${Object.keys(PRESENTE).join('|')})`;
+const RE_HAY_COMPROMISO = /compromis|queda(?:n)?\s+(?:acordad|pendiente|encargad)|se\s+acord/i;
+const infinitivo = (v, resto) => { const w = PRESENTE[v.toLowerCase()] || v; const r = resto.replace(new RegExp(`^y\\s+${VERBOS_PRES}\\b`, 'i'), (_, v2) => 'y ' + (PRESENTE[v2.toLowerCase()] || v2)); return w + ' ' + r; };
+function limpiaAct(t){ t = t.replace(FECHA, '').replace(/\s+/g, ' ').replace(/\s*,?\s+y\s+[A-ZÁÉÍÓÚÑ][\s\S]*$/, '').replace(/\s+,/g, ',').replace(/[\s.,;:]+$/, '').trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
 function detectarCompromisos(segs, nombres){
   const out = [], vistos = new Set();
   const nom = nombres.map(n => n.split(/\s+/)[0]).filter(n => n.length > 2);
@@ -359,11 +365,18 @@ function detectarCompromisos(segs, nombres){
   const reAreas = new RegExp(`\\b((?:la\\s+|el\\s+)?(?:interventoría|supervisión|contratista|administración|administrador(?:a)?|residente|HDZ|Grupo\\s+HDZ|el\\s+cliente|la\\s+copropiedad))\\s+${VERBOS}\\s+(.{6,})`, 'i');
   const rePrimera = /\b(?:yo\s+)?(?:me\s+encargo\s+de|me\s+comprometo\s+a|yo\s+(?:reviso|envío|hago|entrego|llamo|mando|programo|coordino)|nosotros\s+(?:nos\s+encargamos\s+de|enviamos|entregamos|revisamos)|nos\s+comprometemos\s+a)\s+(.{6,})/i;
   const rePend = /\bqueda(?:n)?\s+pendiente(?:s)?\s+(?:de\s+)?(.{6,})/i;
+  const reTerceraP = nom.length ? new RegExp(`\\b(${nom.map(n => n.normalize('NFC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?:\\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?\\s+${VERBOS_PRES}\\s+(.{6,})`, 'i') : null;
+  const reAreasP = new RegExp(`\\b((?:la\\s+|el\\s+)?(?:interventoría|supervisión|contratista|administración|administrador(?:a)?|residente|HDZ|Grupo\\s+HDZ|el\\s+cliente|la\\s+copropiedad))\\s+${VERBOS_PRES}\\s+(.{6,})`, 'i');
+  const corteY = new RegExp(`(?<=[.;!?])\\s+|,?\\s+y\\s+(?=(?:la|el|los|las)\\s+[a-záéíóúñ]+\\s+(?:se|debe|va|tiene|enviará|entregará|revisará|${Object.keys(PRESENTE).join('|')})\\b|[A-ZÁÉÍÓÚ][a-záéíóúñ]+\\s+(?:se|debe|va|tiene|${Object.keys(PRESENTE).join('|')})\\b)`);
   for (const sg of segs){
-    for (const fr of String(sg.texto || '').split(/(?<=[.;!?])\s+|\s+y\s+(?=(?:la|el|los|las)\s+[a-záéíóúñ]+\s+(?:se|debe|va|tiene|enviará|entregará|revisará)\b|[A-ZÁÉÍÓÚ][a-záéíóúñ]+\s+(?:se|debe|va|tiene)\b)/)){
+    const hayCompromiso = RE_HAY_COMPROMISO.test(String(sg.texto || ''));
+    for (const fr of String(sg.texto || '').split(corteY)){
       let m, resp = '', act = '';
+      const presente = hayCompromiso || FECHA.test(fr);
       if (reTercera && (m = fr.match(reTercera))){ resp = nombres.find(n => n.toLowerCase().startsWith(m[1].toLowerCase())) || m[1]; act = m[2]; }
       else if ((m = fr.match(reAreas))){ resp = m[1].replace(/^(la|el)\s+/i, ''); resp = resp.charAt(0).toUpperCase() + resp.slice(1); act = m[2]; }
+      else if (presente && reTerceraP && (m = fr.match(reTerceraP))){ resp = nombres.find(n => n.toLowerCase().startsWith(m[1].toLowerCase())) || m[1]; act = infinitivo(m[2], m[3]); }
+      else if (presente && (m = fr.match(reAreasP))){ resp = m[1].replace(/^(la|el)\s+/i, ''); resp = resp.charAt(0).toUpperCase() + resp.slice(1); act = infinitivo(m[2], m[3]); }
       else if ((m = fr.match(rePrimera))){ resp = sg.h || ''; act = m[1]; }
       else if ((m = fr.match(rePend))){ act = m[1]; }
       else continue;
@@ -653,12 +666,15 @@ async function exportar(r, items, btn){
 }
 
 /* ---------- importar un ZIP exportado (otro celular, respaldo) ---------- */
-$('#in-import').addEventListener('change', async e => {
-  const file = e.target.files[0]; if (!file) return;
+$('#in-import').addEventListener('change', async e => { const file = e.target.files[0]; e.target.value = ''; if (file) await importarZip(file); });
+async function importarZip(file){
+  if (!file.size) return toast('El archivo llegó vacío al celular. Descárgalo otra vez (que quede en Descargas) y vuelve a importarlo.');
   try {
     const zip = await JSZip.loadAsync(file);
     const jf = Object.keys(zip.files).find(n => n.endsWith('reunion.json')); if (!jf) throw new Error('el archivo no tiene reunion.json');
     const base = jf.slice(0, -'reunion.json'.length), meta = JSON.parse(await zip.file(jf).async('string'));
+    const fechaMeta = new Date(meta.fecha).getTime();
+    if (S.reuniones.some(x => x.titulo === meta.titulo && x.fecha === fechaMeta)) return toast(`«${meta.titulo}» ya está en este celular.`);
     const r = {id: uid(), creada: Date.now(), titulo: meta.titulo || 'Reunión importada', tipo: meta.tipo || TIPOS[0], fecha: new Date(meta.fecha).getTime() || Date.now(),
       proyecto: meta.proyecto || '', lugar: meta.lugar || '', ubicacion: meta.ubicacion || undefined, asistentes: (meta.asistentes || []).join('\n'), importada: Date.now()};
     for (const el of meta.elementos || []){
@@ -667,8 +683,18 @@ $('#in-import').addEventListener('change', async e => {
       await idb.put('items', it);
     }
     await idb.put('reuniones', r); await loadReuniones(); renderHome(); toast(`Importada: «${r.titulo}».`);
+  } catch(err){ toast('No se pudo importar: ' + (/end of data|corrupt/i.test(err.message || '') ? 'el archivo llegó incompleto. Descárgalo otra vez y vuelve a importarlo.' : (err.message || err))); }
+}
+/* enlace que importa un registro publicado en esta misma app: …/captura-actas/#importar=carpeta/archivo.zip */
+async function importarDeEnlace(){
+  const m = location.hash.match(/^#importar=([\w\-\/]+\.zip)$/); if (!m || m[1].includes('//') || m[1].startsWith('/')) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    toast('Importando el registro…');
+    const res = await fetch(m[1]); if (!res.ok) throw new Error('no se encontró el archivo');
+    await importarZip(new File([await res.blob()], m[1].split('/').pop(), {type: 'application/zip'}));
   } catch(err){ toast('No se pudo importar: ' + (err.message || err)); }
-});
+}
 
 /* ---------- redactar con IA: paquete para el Redactor de Actas (Claude, plan Pro) ---------- */
 const REDACTOR_URL = 'https://claude.ai/artifact/HrW6fwFG1AfQb4tK9Y1Kxr';
@@ -762,4 +788,5 @@ window.addEventListener('beforeunload', e => { if (rec){ e.preventDefault(); e.r
   try { await navigator.storage?.persist?.(); } catch(_){}
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   await recover(); await loadReuniones(); render(); updateNet();
+  await importarDeEnlace();
 })();
